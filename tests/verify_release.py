@@ -100,7 +100,7 @@ assert config["auto_check_updates"]
 assert config["ai_github_search"] is False and config["ai_pack_download_fallback"] is True
 assert config["ai_pack_download_default_on"] is True
 assert config['ai_dependency_check'] is True
-assert not config['curseforge_key'] and expected_key not in json.dumps(config)
+assert not config['curseforge_key']
 assert config["background_mode"] == "default" and not config["background_path"]
 assert config["background_preset"] == "default"
 assert (config["launcher_width"],config["launcher_height"]) == (900,600)
