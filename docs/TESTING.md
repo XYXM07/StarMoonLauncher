@@ -89,7 +89,7 @@ AI 下载功能当前有 25 项后端回归、10 项 MC百科链接回归与 2 �
 构建后执行：
 
 ```powershell
-.\.venv\Scripts\python.exe tests/verify_release.py dist/StarMoonLauncher-0.7.9-windows-x64.exe
+.\.venv\Scripts\python.exe tests/verify_release.py dist/StarMoonLauncher-0.8.0-windows-x64.exe
 ```
 
 检查 Windows 文件版本、资源、模块、图标、WAM DLL，并将 EXE 复制到独立临时目录启动，验证默认紧凑尺寸、不自动创建游戏目录、透明四角、预设壁纸切换，以及英文界面和语言选择在多次解包重启后保持。它会启动自己的测试窗口并自动退出，结果位于 `test-results/release-verification.json`。

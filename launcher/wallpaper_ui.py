@@ -7,6 +7,8 @@ from .widgets import Button
 
 
 class WallpaperTile(Button):
+    glass_radius = 18
+
     def __init__(self, name, path, selected, callback):
         super().__init__("", callback)
         self.name = name

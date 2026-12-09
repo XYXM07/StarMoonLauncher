@@ -6,7 +6,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QVariantAnimation
 from PySide6.QtGui import QColor, QIcon, QImageReader, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient, QRegion
-from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QWidget
+from PySide6.QtWidgets import QApplication, QDialog, QHBoxLayout, QLabel, QWidget
 
 from .widgets import Button
 from .i18n import tr
@@ -38,7 +38,7 @@ def update_window_mask(window):
         path = QPainterPath()
         # Slightly outside the antialiased painted curve, so the mask trims
         # child/system drawing without replacing the smooth visible edge.
-        path.addRoundedRect(QRectF(window.rect()), 23, 23)
+        path.addRoundedRect(QRectF(window.rect()), 27, 27)
         window.setMask(QRegion(path.toFillPolygon().toPolygon()))
 
 
@@ -82,6 +82,7 @@ class WindowControlButton(Button):
     """Caption symbols stay optically centered regardless of the UI font."""
     def __init__(self, symbol, callback, tip, danger=False):
         super().__init__("", callback, danger=danger)
+        self.quiet = True
         self.symbol = symbol
         self.setAccessibleName(tip)
 
@@ -109,12 +110,9 @@ class TitleBar(QWidget):
         self.owner = owner
         self.full = full
         self.setObjectName("topbar")
-        self.setFixedHeight(64 if full else 44)
+        self.setFixedHeight(62 if full else 48)
         self.layout = QHBoxLayout(self)
-        # Dialog glass reserves 3 px above and 7 px below for its shadow.
-        # Align captions with that visible surface instead of the whole widget.
-        top, bottom = (0, 0) if full else (3, 7)
-        self.layout.setContentsMargins(20 if full else 18, top, 12 if full else 8, bottom)
+        self.layout.setContentsMargins(20 if full else 16, 0, 12 if full else 8, 4 if full else 0)
         self.layout.setSpacing(8)
         self.layout.setAlignment(Qt.AlignVCenter)
         if title:
@@ -126,7 +124,8 @@ class TitleBar(QWidget):
 
     def paintEvent(self, event):
         painter = QPainter(self)
-        paint_glass(self, painter, radius=24, strength=.4)
+        if self.full:
+            paint_glass(self, painter, radius=25, strength=.62)
 
     def add_controls(self):
         if self.full:
@@ -169,7 +168,7 @@ class TitleBar(QWidget):
 
 
 class GlassSurface(QWidget):
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, dialog=False):
         super().__init__(parent)
         self.setObjectName("glass-surface")
         self.setAttribute(Qt.WA_TranslucentBackground)
@@ -181,6 +180,7 @@ class GlassSurface(QWidget):
         self._theme_key = None
         self.glass_opacity = .72
         self.background_key = None
+        self.dialog = dialog
 
     def set_glass_opacity(self, opacity):
         value = max(0, min(120, opacity)) / 100
@@ -221,8 +221,13 @@ class GlassSurface(QWidget):
         p.setRenderHint(QPainter.SmoothPixmapTransform)
         base = QLinearGradient(0, 0, self.width(), self.height())
         theme = palette()
-        # Keep saved values visually stable, then extend smoothly to the new limit.
-        alpha = round(200 + min(.95,self.glass_opacity)*50 + max(0,self.glass_opacity-.95)*30) if theme["dark"] else round(90 + self.glass_opacity * 100)
+        if self.dialog:
+            alpha = round(218 + self.glass_opacity * 29)
+        elif theme["dark"]:
+            alpha = round(211 + self.glass_opacity * 32)
+        else:
+            alpha = round(162 + self.glass_opacity * 69)
+        alpha = min(255, alpha)
         base.setColorAt(0, color("bg",alpha))
         base.setColorAt(.5, color("bg2",alpha-12))
         end = blend(theme["bg"],theme["glow"],.16)
@@ -234,18 +239,17 @@ class GlassSurface(QWidget):
             p.setOpacity(self.background_opacity)
             p.drawPixmap((self.width()-scaled.width())//2, (self.height()-scaled.height())//2, scaled)
             p.setOpacity(1)
+            wash = QLinearGradient(0, 0, self.width(), 0)
+            wash.setColorAt(0, color("bg", 100 if theme["dark"] else 84))
+            wash.setColorAt(.36, color("bg", 47 if theme["dark"] else 38))
+            wash.setColorAt(1, color("bg", 26 if theme["dark"] else 10))
+            p.fillRect(self.rect(), wash)
         else:
             for x, y, radius, glow_color in ((.19, .15, .58, color("surface",35 if theme["dark"] else 95)), (.84, .21, .36, color("glow",45 if theme["dark"] else 85)), (.6, .92, .42, color("accent",30 if theme["dark"] else 65)), (.4, .56, .2, color("bg2",50))):
                 gradient = QRadialGradient(QPointF(self.width()*x, self.height()*y), self.width()*radius)
                 gradient.setColorAt(0, glow_color)
                 gradient.setColorAt(1, QColor(glow_color.red(), glow_color.green(), glow_color.blue(), 0))
                 p.fillRect(self.rect(), gradient)
-            p.setPen(QPen(color("muted",12), .6))
-            step = 42
-            for x in range(0, self.width(), step):
-                p.drawLine(x, 0, x, self.height())
-            for y in range(0, self.height(), step):
-                p.drawLine(0, y, self.width(), y)
         p.end()
 
     def paintEvent(self, event):
@@ -253,10 +257,14 @@ class GlassSurface(QWidget):
         p.setRenderHint(QPainter.Antialiasing)
         bounds = QRectF(self.rect()).adjusted(1, 1, -1, -1)
         shape = QPainterPath()
-        radius = 0 if self.window().isMaximized() else 24
+        radius = 0 if self.window().isMaximized() else 29
         shape.addRoundedRect(bounds, radius, radius)
         p.setClipPath(shape)
         p.drawPixmap(0, 0, self.backdrop())
+        p.setClipping(False)
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(QColor(255, 255, 255, 96 if palette()["dark"] else 155), .8))
+        p.drawPath(shape)
 
 
 class MoonScene(QWidget):
@@ -270,7 +278,15 @@ class MoonScene(QWidget):
         self.float_animation.setDuration(6500)
         self.float_animation.setLoopCount(-1)
         self.float_animation.valueChanged.connect(self.animate)
-        self.float_animation.start()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if QApplication.instance().property("animations") is not False:
+            self.float_animation.start()
+
+    def hideEvent(self, event):
+        self.float_animation.stop()
+        super().hideEvent(event)
 
     def animate(self, value):
         self.phase = value
@@ -296,7 +312,7 @@ class MoonScene(QWidget):
             star.moveTo(x,y-r); star.quadTo(x+2,y-2,x+r,y); star.quadTo(x+2,y+2,x,y+r)
             star.quadTo(x-2,y+2,x-r,y); star.quadTo(x-2,y-2,x,y-r)
             p.setBrush(QColor(255,255,255,220)); p.setPen(Qt.NoPen); p.drawPath(star)
-        p.setPen(QPen(QColor(255,255,255,110),1)); p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(QColor(255,255,255,160),1)); p.setBrush(Qt.NoBrush)
         p.drawEllipse(QRectF(-175,-118,350,236))
 
 

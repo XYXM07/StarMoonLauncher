@@ -1,14 +1,14 @@
 """Native Qt widgets, animation and wheel routing shared by every desktop page."""
-from PySide6.QtCore import (QAbstractAnimation, QEasingCurve, QEvent, QObject, QPoint, QPointF, QRectF, QSize,
+from PySide6.QtCore import (QAbstractAnimation, QEasingCurve, QEvent, QObject, QPoint, QPointF, QParallelAnimationGroup, QRectF, QSize,
                             Property, QPropertyAnimation, Qt, QVariantAnimation, Signal)
-from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPen, QPixmap, QTextLayout, QTextOption
-from PySide6.QtWidgets import (QAbstractScrollArea, QAbstractSpinBox, QApplication, QButtonGroup, QComboBox, QFrame, QGraphicsOpacityEffect, QHBoxLayout,
+from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QTextLayout, QTextOption
+from PySide6.QtWidgets import (QAbstractScrollArea, QAbstractSpinBox, QApplication, QButtonGroup, QCheckBox, QComboBox, QFrame, QGraphicsOpacityEffect, QHBoxLayout,
                                QLabel, QPushButton, QScrollArea, QSizePolicy, QProxyStyle, QStyle,
                                QVBoxLayout, QWidget)
 from .material import paint_glass
 from .i18n import tr
 from .motion import entrance
-from .themes import color, stylesheet
+from .themes import blend, color, stylesheet
 
 ACCENT = "#4b91e8"
 
@@ -21,13 +21,14 @@ QWidget#page, QScrollArea, QScrollArea>QWidget>QWidget { background:transparent;
 QFrame#card, QFrame#project-card, QFrame#version-row, QFrame#softCard { background:transparent; border:none; }
 QFrame#notice { background:rgba(215,236,255,180); border:1px solid rgba(255,255,255,210); border-radius:10px; }
 QLabel { background:transparent; border:none; }
-QLabel#title { font-size:27px; font-weight:700; color:#244b7f; }
+QLabel#title { font-size:30px; font-weight:700; color:#244b7f; }
+QLabel#pageTitle { font-size:22px; font-weight:700; }
 QLabel#subtitle { color:#6f8aaa; font-size:12px; }
 QLabel#section { font-size:16px; font-weight:650; }
-QLabel#muted { color:#6f88a3; font-size:11px; }
+QLabel#muted { color:#6f88a3; font-size:12px; }
 QLabel#badge { color:#3174c7; background:rgba(214,235,255,180); border-radius:6px; padding:4px 8px; font-size:10px; }
 QLabel#heroTitle { font-size:37px; font-weight:700; color:#3568a1; }
-QLabel#brand { font-size:21px; font-weight:750; color:#285b94; }
+QLabel#brand { font-size:18px; font-weight:700; color:#285b94; }
 QLabel#fieldLabel { color:#5e7fa2; font-size:12px; }
 QLineEdit, QSpinBox, QComboBox, QPlainTextEdit {
  background:rgba(255,255,255,75); border:1px solid rgba(255,255,255,195); border-radius:13px; padding:9px 11px;
@@ -82,9 +83,14 @@ def remove_focus_rings():
 
 
 class Button(QPushButton):
+    glass_radius = 32
+
     def __init__(self, text, callback=None, primary=False, danger=False, parent=None):
         super().__init__(tr(text), parent)
         self.primary, self.danger = primary, danger
+        self.quiet = False
+        self.left_aligned = False
+        self.keyboard_focus = False
         self._hover = 0.0
         self._press = 0.0
         self._pointer = QPointF(12, 8)
@@ -97,7 +103,6 @@ class Button(QPushButton):
         self.setMinimumWidth(82)
         self.setSizePolicy(QSizePolicy.Minimum, QSizePolicy.Fixed)
         self.animation = QPropertyAnimation(self, b"hoverProgress", self)
-        self.animation.setDuration(240)
         self.animation.setEasingCurve(QEasingCurve.OutCubic)
         self.press_animation = QPropertyAnimation(self, b"pressProgress", self)
         self.pressed.connect(lambda: self.animate_press(True))
@@ -131,8 +136,9 @@ class Button(QPushButton):
         if QApplication.instance().property("animations") is False:
             self.set_press(1.0 if down else 0.0)
             return
-        self.press_animation.setDuration(85 if down else 350)
-        self.press_animation.setEasingCurve(QEasingCurve.OutCubic if down else QEasingCurve.OutBack)
+        rebound = self.underMouse()
+        self.press_animation.setDuration(75 if down else 160 if rebound else 85)
+        self.press_animation.setEasingCurve(QEasingCurve.OutBack if not down and rebound else QEasingCurve.OutCubic)
         self.press_animation.setStartValue(self._press)
         self.press_animation.setEndValue(1.0 if down else 0.0)
         self.press_animation.start()
@@ -142,6 +148,14 @@ class Button(QPushButton):
         self.update()
         super().mouseMoveEvent(event)
 
+    def focusInEvent(self, event):
+        self.keyboard_focus = event.reason() in (Qt.TabFocusReason, Qt.BacktabFocusReason, Qt.ShortcutFocusReason)
+        super().focusInEvent(event)
+
+    def focusOutEvent(self, event):
+        self.keyboard_focus = False
+        super().focusOutEvent(event)
+
     def changeEvent(self, event):
         if event.type() == QEvent.EnabledChange and not self.isEnabled():
             self.animation.stop()
@@ -149,26 +163,28 @@ class Button(QPushButton):
             self._press = self._hover = 0.0
         super().changeEvent(event)
 
+    def animate_hover(self, target, duration):
+        start = self._hover
+        self.animation.stop()
+        if start == target or QApplication.instance().property("animations") is False:
+            self.set_hover(target)
+        else:
+            self.animation.setDuration(max(1, round(duration * abs(target - start))))
+            self.animation.setStartValue(start)
+            self.animation.setEndValue(target)
+            self.animation.start()
+
     def enterEvent(self, event):
         if hasattr(event, "position"):
             self._pointer = event.position()
-        self.animation.stop()
-        if QApplication.instance().property("animations") is False:
-            self.set_hover(1.0)
-            return super().enterEvent(event)
-        self.animation.setStartValue(self._hover)
-        self.animation.setEndValue(1.0)
-        self.animation.start()
+        self.animate_hover(1.0, 125)
         super().enterEvent(event)
 
     def leaveEvent(self, event):
-        self.animation.stop()
-        if QApplication.instance().property("animations") is False:
-            self.set_hover(0.0)
-            return super().leaveEvent(event)
-        self.animation.setStartValue(self._hover)
-        self.animation.setEndValue(0.0)
-        self.animation.start()
+        self.animate_hover(0.0, 70)
+        if not self.isDown() and self.press_animation.state() == QAbstractAnimation.Running:
+            self.press_animation.stop()
+            self.set_press(0.0)
         super().leaveEvent(event)
 
     def paintEvent(self, event):
@@ -178,14 +194,21 @@ class Button(QPushButton):
         painter.setOpacity(1.0 if self.isEnabled() else .45)
         press = self._press if self.isEnabled() else 0
         inset = 2 * press
-        rect = QRectF(self.rect()).adjusted(inset, 1.4*press, -inset, -1.0*press)
-        paint_glass(self, painter, rect, radius=22, active=self.primary,
-                    hover=value, shadow=False, sample=False, strength=.55, danger=self.danger,
-                    neutral=True, light_pos=self._pointer)
-        rect = rect.adjusted(1,1,-1,-1)
-        painter.setFont(self.font())
-        painter.setPen(color("danger" if self.danger else "primary" if self.primary else "text"))
-        painter.drawText(rect, Qt.AlignCenter, self.fontMetrics().elidedText(self.text(), Qt.ElideRight, max(1, int(rect.width()-18))))
+        rect = QRectF(self.rect()).adjusted(inset, 1.8*press - value, -inset, -1.8*press + value)
+        filled = self.primary and not self.quiet and not self.danger
+        if not self.quiet or value or self.primary or press or self.keyboard_focus:
+            paint_glass(self, painter, rect, radius=14 if self.left_aligned else self.glass_radius, active=self.primary,
+                        hover=max(value, .35 if self.keyboard_focus else 0), shadow=False,
+                        sample=max(value, press) if not filled else False, strength=.29 if self.quiet else .49,
+                        danger=self.danger, light_pos=self._pointer, frost=False, filled=filled)
+        margin = 17 if self.left_aligned else 8
+        rect = rect.adjusted(margin, 0, -margin, 0)
+        font = self.font()
+        font.setBold(self.primary)
+        painter.setFont(font)
+        painter.setPen(color("on_action" if filled else "danger" if self.danger else "primary" if self.primary else "text"))
+        align = Qt.AlignLeft | Qt.AlignVCenter if self.left_aligned else Qt.AlignCenter
+        painter.drawText(rect, align, painter.fontMetrics().elidedText(self.text(), Qt.ElideRight, max(1, int(rect.width()))))
 
     def sizeHint(self):
         size = super().sizeHint()
@@ -199,14 +222,42 @@ class NavigationSwitch(QWidget):
     selected = Signal(str)
 
     class Segment(Button):
+        def keyPressEvent(self, event):
+            if event.key() in (Qt.Key_Left, Qt.Key_Right):
+                switch = self.parentWidget()
+                buttons = tuple(switch.buttons.values())
+                step = 1 if event.key() == Qt.Key_Right else -1
+                if switch.layoutDirection() == Qt.RightToLeft:
+                    step = -step
+                target = buttons[(buttons.index(self)+step) % len(buttons)]
+                target.setFocus(Qt.TabFocusReason)
+                target.click()
+                event.accept()
+                return
+            super().keyPressEvent(event)
+
         def paintEvent(self,event):
             p = QPainter(self)
             p.setRenderHint(QPainter.Antialiasing)
+            switch = self.parentWidget()
+            if self.keyboard_focus or (self._hover and not self.isChecked()):
+                p.setPen(Qt.NoPen)
+                p.setBrush(color("text", round(22 if self.keyboard_focus else 14*self._hover)))
+                area = QRectF(self.rect()).adjusted(3, 2, -3, -2)
+                p.drawRoundedRect(area, area.height()/2, area.height()/2)
             font = self.font()
-            font.setBold(self.isChecked())
+            font.setWeight(font.Weight.DemiBold)
             p.setFont(font)
-            p.setPen(color("primary" if self.isChecked() else "text"))
-            p.drawText(QRectF(self.rect()).translated(0,self._press),Qt.AlignCenter,self.text())
+            p.setPen(color("muted"))
+            text = p.fontMetrics().elidedText(self.text(), Qt.ElideRight, max(1, self.width()-10))
+            p.drawText(self.rect(), Qt.AlignCenter, text)
+            lens = switch.lens_bounds().translated(-self.x(), -self.y()).adjusted(1, 1, -1, -1)
+            if lens.intersects(QRectF(self.rect())):
+                clip = QPainterPath()
+                clip.addRoundedRect(lens, lens.height()/2, lens.height()/2)
+                p.setClipPath(clip)
+                p.setPen(color("text"))
+                p.drawText(self.rect(), Qt.AlignCenter, text)
 
     def __init__(self,items,parent=None):
         super().__init__(parent)
@@ -219,11 +270,13 @@ class NavigationSwitch(QWidget):
         self.pill = QRectF()
         self.motion = QVariantAnimation(self)
         self.motion.valueChanged.connect(self._move_pill)
+        self.motion.finished.connect(self._update_lens)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(4,3,4,3)
         layout.setSpacing(1)
         for key,text in items:
             button = self.Segment(text)
+            button.setMinimumWidth(48)
             button.setCheckable(True)
             button.setObjectName("top-"+key)
             button.clicked.connect(lambda checked=False,k=key:self._clicked(k))
@@ -237,7 +290,12 @@ class NavigationSwitch(QWidget):
 
     def _move_pill(self,value):
         self.pill = value
+        self._update_lens()
+
+    def _update_lens(self):
         self.update()
+        for button in self.buttons.values():
+            button.update()
 
     def select(self,key,animated=True):
         self.current = key
@@ -251,7 +309,7 @@ class NavigationSwitch(QWidget):
     def _select_pill(self, animated, duration=280):
         target = QRectF(self.buttons[self.current].geometry()).adjusted(0,1,0,-1)
         self.motion.stop()
-        if animated and not self.pill.isEmpty() and QApplication.instance().property("animations") is not False:
+        if animated and not self.pill.isEmpty() and self.pill != target and QApplication.instance().property("animations") is not False:
             self.motion.setDuration(max(1, duration))
             self.motion.setEasingCurve(QEasingCurve.OutCubic)
             self.motion.setStartValue(self.pill)
@@ -275,14 +333,94 @@ class NavigationSwitch(QWidget):
                                    self.pill.width() * scale, self.pill.height())
             self._select_pill(running, remaining)
 
+    def lens_lift(self):
+        if self.motion.state() != QAbstractAnimation.Running:
+            return 0.0
+        progress = self.motion.currentTime()/max(1, self.motion.duration())
+        return 1 - (2*progress-1)**2
+
+    def lens_bounds(self):
+        lift = self.lens_lift()
+        return self.pill.adjusted(-3*lift, -2*lift, 3*lift, 2*lift)
+
     def paintEvent(self,event):
         p = QPainter(self)
-        paint_glass(self,p,radius=23,shadow=False,sample=False,strength=.30,neutral=True)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(Qt.NoPen)
+        p.setBrush(color("text", 22))
+        track = QRectF(self.rect()).adjusted(2, 2, -2, -2)
+        p.drawRoundedRect(track, track.height()/2, track.height()/2)
         if not self.pill.isEmpty():
-            p.setPen(Qt.NoPen)
-            p.setBrush(color("accent",30))
-            p.drawRoundedRect(self.pill,18,18)
-            paint_glass(self,p,self.pill,radius=18,shadow=False,sample=False,active=True,strength=.85,neutral=True)
+            lift = self.lens_lift()
+            lens = self.lens_bounds()
+            p.setBrush(color("shadow", 42))
+            shadow = lens.adjusted(1, 2, -1, 0)
+            p.drawRoundedRect(shadow, shadow.height()/2, shadow.height()/2)
+            paint_glass(self, p, lens, radius=24, shadow=False, sample=lift*.92,
+                        strength=1.19-.57*lift, frost=False, hover=lift*.75)
+
+
+class GlassSwitch(QCheckBox):
+    """A boolean setting with Qt checkbox semantics and a sliding glass thumb."""
+
+    def __init__(self, text, parent=None):
+        super().__init__(text, parent)
+        self.setMinimumHeight(32)
+        self.setCursor(Qt.PointingHandCursor)
+        self.position = 0.0
+        self.motion = QVariantAnimation(self)
+        self.motion.setDuration(250)
+        self.motion.setEasingCurve(QEasingCurve.InOutCubic)
+        self.motion.valueChanged.connect(self._move)
+        self.toggled.connect(self._toggle)
+
+    def _toggle(self, checked):
+        start = self.position if self.motion.state() == QAbstractAnimation.Running else float(not checked)
+        self.motion.stop()
+        target = 1.0 if checked else 0.0
+        if self.isVisible() and QApplication.instance().property("animations") is not False:
+            self.motion.setStartValue(start)
+            self.motion.setEndValue(target)
+            self.motion.start()
+        else:
+            self._move(target)
+
+    def _move(self, position):
+        self.position = position
+        self.update()
+
+    def sizeHint(self):
+        return QSize(self.fontMetrics().horizontalAdvance(self.text()) + 58, 32)
+
+    def minimumSizeHint(self):
+        return QSize(74, 32)
+
+    def hitButton(self, point):
+        return self.rect().contains(point)
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setOpacity(1 if self.isEnabled() else .5)
+        rtl = self.layoutDirection() == Qt.RightToLeft
+        track = QRectF(self.width()-45 if rtl else 1, (self.height()-24)/2, 44, 24)
+        moving = (self.motion.state() == QAbstractAnimation.Running
+                  and QApplication.instance().property("animations") is not False)
+        position = self.position if moving else float(self.isChecked())
+        track_color = blend(color("surface"), color("accent"), position)
+        track_color.setAlpha(round(137 + 58 * position))
+        p.setBrush(track_color)
+        p.setPen(Qt.NoPen)
+        p.drawRoundedRect(track, 12, 12)
+        x = track.left() + 12 + (1-position if rtl else position)*20
+        lift = 5 * (1 - abs(position*2-1)) if moving else 0
+        thumb = QRectF(x-10-lift, track.center().y()-10, 20+2*lift, 20)
+        paint_glass(self, p, thumb, radius=12, shadow=False, sample=moving, strength=1.2 if not moving else .67, frost=False)
+        rect = self.rect().adjusted(4 if rtl else 55, 0, -55 if rtl else -4, 0)
+        p.setPen(color("primary" if self.hasFocus() and not self.underMouse() else "text"))
+        p.setFont(self.font())
+        text = p.fontMetrics().elidedText(self.text(), Qt.ElideRight, max(1, rect.width()))
+        p.drawText(rect, Qt.AlignVCenter | (Qt.AlignRight if rtl else Qt.AlignLeft), text)
 
 
 class SmoothScroll(QScrollArea):
@@ -295,8 +433,8 @@ class SmoothScroll(QScrollArea):
         self.body = QWidget()
         self.body.setObjectName("page")
         self.layout = QVBoxLayout(self.body)
-        self.layout.setContentsMargins(32, 27, 32, 25)
-        self.layout.setSpacing(19)
+        self.layout.setContentsMargins(24, 20, 24, 22)
+        self.layout.setSpacing(16)
         self.layout.setAlignment(Qt.AlignTop)
         self.setWidget(self.body)
 
@@ -352,26 +490,67 @@ class PageHost(QWidget):
         super().__init__(parent)
         self.page = None
         self.animation = None
+        self.outgoing = None
+
+    def _remove_outgoing(self):
+        if self.outgoing is not None:
+            self.outgoing.hide()
+            self.outgoing.deleteLater()
+            self.outgoing = None
+
+    def _settle(self):
+        if self.page:
+            self.page.setGeometry(self.rect())
+            effect = self.page.graphicsEffect()
+            if effect is not None:
+                effect.setOpacity(1)
+        self._remove_outgoing()
 
     def switch(self, page, animated=True, direction=1, vertical=False):
         if self.animation:
             self.animation.stop()
             self.animation.deleteLater()
             self.animation = None
-        if self.page:
-            self.page.hide()
-            self.page.deleteLater()
+        self._remove_outgoing()
+        previous = self.page
         self.page = page
         if page.parentWidget() is not self:
             page.setParent(self)
         page.setGeometry(self.rect())
         page.ensurePolished()
         page.layout.activate()
+        offset = QPoint(0, 24*direction) if vertical else QPoint(36*direction, 0)
+        if previous is not None:
+            if animated and previous.isVisible():
+                self.outgoing = previous
+                previous.setAttribute(Qt.WA_TransparentForMouseEvents)
+            else:
+                previous.hide()
+                previous.deleteLater()
         if animated:
-            offset = QPoint(0, 22*direction) if vertical else QPoint(34*direction, 0)
-            self.animation = entrance(page, parent=self, offset=offset)
-            self.animation.finished.connect(lambda: page.setGeometry(self.rect()) if page is self.page else None)
+            self.animation = QParallelAnimationGroup(self)
+            self.animation.addAnimation(entrance(page, offset=offset, duration=300, start_opacity=.06))
+            if self.outgoing is not None:
+                effect = previous.graphicsEffect()
+                if effect is None:
+                    effect = QGraphicsOpacityEffect(previous)
+                    previous.setGraphicsEffect(effect)
+                    effect.setOpacity(1)
+                fade = QPropertyAnimation(effect, b"opacity")
+                fade.setStartValue(effect.opacity())
+                fade.setEndValue(0.0)
+                fade.setDuration(165)
+                fade.setEasingCurve(QEasingCurve.InQuad)
+                self.animation.addAnimation(fade)
+                slide = QPropertyAnimation(previous, b"pos")
+                slide.setStartValue(previous.pos())
+                slide.setEndValue(previous.pos() - QPoint(offset.x()//2, offset.y()//2))
+                slide.setDuration(165)
+                slide.setEasingCurve(QEasingCurve.OutCubic)
+                self.animation.addAnimation(slide)
+            self.animation.finished.connect(self._settle)
         page.show()
+        page.raise_()
         if self.animation:
             self.animation.start()
         page.setFocus(Qt.OtherFocusReason)
@@ -380,7 +559,7 @@ class PageHost(QWidget):
         if self.page:
             if self.animation and self.animation.state() == QAbstractAnimation.Running:
                 self.animation.stop()
-                self.page.graphicsEffect().setOpacity(1.0)
+                self._settle()
             self.page.setGeometry(self.rect())
         super().resizeEvent(event)
 
@@ -488,8 +667,8 @@ class GlassFrame(QFrame):
 
     def paintEvent(self, event):
         painter = QPainter(self)
-        paint_glass(self, painter, active=bool(self.property("selected")) or self.objectName() == "softCard",
-                    hover=self._hover, strength=.45 if self.objectName() == "sidebar" else None)
+        paint_glass(self, painter, radius=26, active=bool(self.property("selected")) or self.objectName() == "softCard",
+                    hover=self._hover)
 
 
 def card(soft=False):

@@ -186,7 +186,7 @@ class NativeTests(unittest.TestCase):
             dialog.reject()
             wait_for(lambda: any(call.args == ("mock-session", True) for call in status.call_args_list))
 
-    def test_pcl_navigation_select_version_and_launch_from_left_panel(self):
+    def test_select_version_in_sidebar_and_launch_from_home_dock(self):
         instance = self.service.game.create("Survival", "1.21.1", "vanilla")
         self.window.refresh()
         self.window.offline_name.setText("PanelTester")
@@ -212,6 +212,32 @@ class NativeTests(unittest.TestCase):
         wait_for(lambda: install.submit.isEnabled())
         self.assertEqual(install.version, "1.21.1")
         self.assertEqual(set(install.rows), set(("vanilla", "forge", "neoforge", "fabric", "quilt", "optifine", "cleanroom", "liteloader")))
+
+    def test_launch_account_mode_moves_lens_and_keeps_offline_name(self):
+        self.window.navigate("home", animated=False)
+        page = self.window.page
+        switch = self.window.login_mode_switch
+        self.window.offline_name.setText("KeepPlayer")
+        before = QRectF(switch.pill)
+        QTest.mouseClick(self.window.microsoft_mode, Qt.LeftButton)
+        self.assertIs(self.window.page, page)
+        self.assertIs(self.window.login_mode_switch, switch)
+        self.assertEqual(switch.motion.state(), QAbstractAnimation.Running)
+        wait_for(lambda: self.window.wam_login_button.isVisible())
+        self.assertFalse(self.window.offline_name.isVisible())
+        wait_for(lambda: switch.pill != before)
+        QTest.mouseClick(self.window.offline_mode, Qt.LeftButton)
+        wait_for(lambda: self.window.offline_name.isVisible())
+        self.assertEqual(self.window.offline_name.text(), "KeepPlayer")
+        self.assertEqual(self.service.store.config()["login_mode"], "offline")
+        wait_for(lambda: self.window.login_panel_motion is None
+                 and switch.motion.state() == QAbstractAnimation.Stopped)
+        self.assertTrue(self.window.offline_mode.isChecked())
+        self.assertIsNone(self.window.login_panel.graphicsEffect())
+        self.window.animations = False
+        QTest.mouseClick(self.window.microsoft_mode, Qt.LeftButton)
+        self.assertIsNone(self.window.login_panel_motion)
+        self.assertEqual(switch.motion.state(), QAbstractAnimation.Stopped)
 
     def test_settings_draft_survives_category_switch(self):
         self.window.navigate("settings")
@@ -256,9 +282,7 @@ class NativeTests(unittest.TestCase):
             QTest.qWait(30)
             close = dialog.findChild(Button, "window-close")
             header = dialog.titlebar
-            # The painted glass excludes an asymmetric shadow, so the widget's
-            # rectangle is not the visible title bar's center.
-            visible_bar = QRectF(header.rect()).adjusted(4, 3, -4, -7)
+            visible_bar = QRectF(header.rect())
             self.assertAlmostEqual(QRectF(close.geometry()).center().y(), visible_bar.center().y(), delta=.5)
             image = close.grab().toImage()
             ink = []
@@ -273,7 +297,7 @@ class NativeTests(unittest.TestCase):
             self.assertAlmostEqual(ink_y, visible_bar.center().y(), delta=.5)
             ink_x = (min(x for x, _ in ink) + max(x for x, _ in ink) + 1) / (2 * image.width() / close.width())
             self.assertAlmostEqual(ink_x, close.width() / 2, delta=.5)
-            self.assertLessEqual(close.mapTo(dialog, QPoint()).y(), 12)
+            self.assertLessEqual(close.mapTo(dialog, QPoint()).y(), 19)
             self.assertLessEqual(header.geometry().bottom(), dialog.scroll.geometry().top())
             self.assertEqual(close.accessibleName(), "关闭")
             QTest.mouseClick(close, Qt.LeftButton)
@@ -364,6 +388,11 @@ class NativeTests(unittest.TestCase):
         self.window.top_buttons["settings"].setFocus(Qt.TabFocusReason)
         QTest.keyClick(self.window.top_buttons["settings"],Qt.Key_Space)
         self.assertEqual(self.window.page_id,"settings")
+        self.window.top_buttons["settings"].setFocus(Qt.TabFocusReason)
+        QTest.keyClick(self.window.top_buttons["settings"], Qt.Key_Left)
+        self.assertEqual(self.window.page_id, "install")
+        self.assertTrue(self.window.top_buttons["download"].isChecked())
+        self.window.navigate("settings", animated=False)
         self.window.animations_check.setChecked(False)
         self.window.navigate("home")
         self.assertEqual(switch.motion.state(),QAbstractAnimation.Stopped)
@@ -495,10 +524,15 @@ class NativeTests(unittest.TestCase):
         self.assertEqual(plain.pixelColor(plain.width()//2,plain.height()//2),extended.pixelColor(plain.width()//2,plain.height()//2))
 
     def test_slide_direction_category_motion_and_animation_opt_out(self):
+        previous = self.window.page
         self.window.navigate("settings")
         self.assertGreater(self.window.page.x(), 0)
+        self.assertIs(self.window.host.outgoing, previous)
+        self.assertTrue(previous.testAttribute(Qt.WA_TransparentForMouseEvents))
+        self.assertTrue(previous.isVisible())
         QTest.qWait(430)
         self.assertEqual(self.window.page.pos(), QPoint())
+        self.assertIsNone(self.window.host.outgoing)
         self.window.set_settings_category("appearance")
         self.assertGreater(self.window.page.y(), 0)
         self.window.set_settings_category("game")
@@ -509,6 +543,7 @@ class NativeTests(unittest.TestCase):
         self.window.animations = False
         self.window.navigate("settings")
         self.assertIsNone(self.window.host.animation)
+        self.assertIsNone(self.window.host.outgoing)
         self.assertIsNone(self.window.sidebar.graphicsEffect())
         self.assertEqual(self.window.page.pos(), QPoint())
 
@@ -724,6 +759,16 @@ class NativeTests(unittest.TestCase):
         self.window.set_settings_category("download")
         QTest.qWait(430)
         control = self.window.settings_fields["source"]
+        control.showPopup()
+        collapsed_height = control.popup.visible_glass().height()
+        size = control.popup.size()
+        self.assertLess(collapsed_height, size.height())
+        wait_for(lambda: control.popup_animation.state() == QAbstractAnimation.Stopped)
+        self.assertEqual(control.popup.size(), size)
+        self.assertGreater(control.popup.visible_glass().height(), collapsed_height)
+        last = control.proxy.index(control.proxy.rowCount()-1, 0)
+        self.assertLessEqual(control.menu.visualRect(last).bottom(), control.menu.viewport().rect().bottom())
+        control.hidePopup()
         for _ in range(5):
             QTest.mouseClick(control, Qt.LeftButton)
             QTest.qWait(160)
@@ -1100,6 +1145,10 @@ class NativeTests(unittest.TestCase):
         self.assertAlmostEqual(button.get_press(), 0, places=3)
         self.assertEqual(button.geometry(), geometry)
         self.assertEqual(len(clicks), 1)
+        button.set_hover(1)
+        APP.sendEvent(button, QEvent(QEvent.Leave))
+        QTest.qWait(120)
+        self.assertEqual(button.get_hover(), 0)
         QApplication.instance().setProperty("animations", False)
         try:
             QTest.mousePress(button, Qt.LeftButton)

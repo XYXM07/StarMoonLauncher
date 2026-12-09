@@ -1,6 +1,6 @@
 """Native liquid glass sliders with precise dragging and standard keyboard input."""
 from PySide6.QtCore import QEasingCurve, QEvent, QPointF, QRectF, QSize, Qt, QVariantAnimation, Signal
-from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QFont, QPainter
 from PySide6.QtWidgets import QApplication, QSlider, QStyle
 from .material import paint_glass
 from .themes import color
@@ -134,25 +134,22 @@ class GlassSlider(QSlider):
         p.setRenderHint(QPainter.Antialiasing)
         p.setOpacity(1 if self.isEnabled() else .4)
         center = self.handle_center()
-        track = QRectF(26,self.height()/2-4,max(1,self.width()-52),8)
-        p.setPen(QPen(QColor(255,255,255,100),.8))
-        p.setBrush(color("surface",100))
-        p.drawRoundedRect(track,4,4)
+        track = QRectF(26,self.height()/2-3,max(1,self.width()-52),6)
+        p.setPen(Qt.NoPen)
+        p.setBrush(color("text",48))
+        p.drawRoundedRect(track,3,3)
         fill = QRectF(track)
         if self._upside_down():
             fill.setLeft(center.x())
         else:
             fill.setRight(center.x())
-        gradient = QLinearGradient(fill.topLeft(),fill.bottomLeft())
-        gradient.setColorAt(0,color("accent",185))
-        gradient.setColorAt(1,color("accent",85))
-        p.setBrush(gradient)
-        p.setPen(Qt.NoPen)
-        p.drawRoundedRect(fill,4,4)
-        width = 28 + 16*self._press + (4 if self._hover and not self.isSliderDown() else 0)
-        height = 27 - 2*self._press
+        p.setBrush(color("accent"))
+        p.drawRoundedRect(fill,3,3)
+        width = 29 + 20*self._press + (3 if self._hover and not self.isSliderDown() else 0)
+        height = 20 + 10*self._press
         thumb = QRectF(center.x()-width/2,center.y()-height/2,width,height)
-        paint_glass(self,p,thumb,radius=16,neutral=True,sample=True,shadow=False,hover=.8 if self._hover else .2,strength=.65)
+        paint_glass(self, p, thumb, radius=20, sample=self._press > 0, shadow=False,
+                    hover=.65 if self._hover else .2, strength=1.2 - .54*self._press, frost=False)
         if self._hover or self.isSliderDown():
             font = QFont(self.font())
             font.setPixelSize(10)
@@ -161,7 +158,3 @@ class GlassSlider(QSlider):
             value = self.sliderPosition()
             text = "{:.1f}".format(value/1024) if self.maximum() > 1024 else str(value)
             p.drawText(thumb,Qt.AlignCenter,text)
-        else:
-            p.setPen(QPen(QColor(255,255,255,170),1.0))
-            p.drawLine(QPointF(center.x()-2,center.y()-4),QPointF(center.x()-2,center.y()+4))
-            p.drawLine(QPointF(center.x()+2,center.y()-4),QPointF(center.x()+2,center.y()+4))

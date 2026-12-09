@@ -10,6 +10,7 @@ from shiboken6 import isValid
 
 from .desktop import NativeDialog, clear_layout, combo, field, label, row, text_input, human_bytes
 from .i18n import tr
+from .themes import palette, rgba
 from .widgets import Button
 
 
@@ -25,13 +26,16 @@ def tree(headers, name):
     view.header().setStretchLastSection(False)
     stretch = len(headers) - 1 if name == 'java-manager-table' else 1 if name == 'change-history' else 0
     view.header().setSectionResizeMode(stretch, QHeaderView.Stretch)
-    view.setStyleSheet('QTreeWidget { background: rgba(255,255,255,28); border: 1px solid rgba(150,190,230,90); border-radius: 10px; } '
-                      'QTreeWidget::item { min-height: 28px; padding: 2px 6px; border: none; } '
-                      'QTreeWidget::item:selected { background: rgba(80,155,235,65); } '
-                      'QTreeWidget::indicator { width: 15px; height: 15px; border: 1px solid rgba(86,126,171,160); border-radius: 4px; background: rgba(255,255,255,80); } '
-                      'QTreeWidget::indicator:checked { background: rgba(55,140,235,220); border-color: rgba(55,140,235,240); } '
-                      'QHeaderView { background: transparent; border: none; } '
-                      'QHeaderView::section { background: rgba(225,240,255,90); border: none; padding: 8px 6px; }')
+    colors = palette()
+    view.setStyleSheet(
+        "QTreeWidget::item { min-height: 28px; padding: 2px 6px; border: none; } "
+        "QTreeWidget::item:selected { background: %s; color: %s; } "
+        "QHeaderView { background: transparent; border: none; } "
+        "QHeaderView::section { background: %s; color: %s; border: none; padding: 9px 8px; } "
+        "QTreeWidget::indicator { width: 16px; height: 16px; border-radius: 5px; background: %s; border: 1px solid %s; } "
+        "QTreeWidget::indicator:checked { background: %s; }" %
+        (rgba(colors["accent"], 64), colors["text"].name(), rgba(colors["text"], 20),
+         colors["muted"].name(), rgba(colors["surface"], 205), rgba(colors["text"], 67), colors["accent"].name()))
     return view
 
 

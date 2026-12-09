@@ -2,9 +2,9 @@
 import math
 
 from PySide6.QtCore import QAbstractAnimation, QEasingCurve, QRectF, Qt, QVariantAnimation
-from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient
+from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QRadialGradient
 from PySide6.QtWidgets import QApplication, QProgressBar
-from .themes import color, palette
+from .themes import color
 
 
 class GlassProgress(QProgressBar):
@@ -100,12 +100,12 @@ class GlassProgress(QProgressBar):
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        rect = QRectF(self.rect()).adjusted(1, 4, -1, -4)
+        rect = QRectF(self.rect()).adjusted(1, 5, -1, -5)
         radius = rect.height()/2
         track = QPainterPath()
         track.addRoundedRect(rect, radius, radius)
-        p.setPen(QPen(QColor(255, 255, 255, 160), .8))
-        p.setBrush(QColor(255, 255, 255, 45))
+        p.setPen(Qt.NoPen)
+        p.setBrush(color("text", 41))
         p.drawPath(track)
         p.setClipPath(track)
         busy = self.minimum() == self.maximum()
@@ -122,9 +122,9 @@ class GlassProgress(QProgressBar):
         complete = not busy and self._target() >= 1
         fill_color = color("success" if complete else "accent")
         body = QLinearGradient(fill.topLeft(), fill.bottomLeft())
-        body.setColorAt(0, QColor(min(255,fill_color.red()+30),min(255,fill_color.green()+30),min(255,fill_color.blue()+18),185))
-        body.setColorAt(.5, QColor(fill_color.red(),fill_color.green(),fill_color.blue(),190))
-        body.setColorAt(1, QColor(fill_color.red(),fill_color.green(),fill_color.blue(),125))
+        body.setColorAt(0, fill_color.lighter(112))
+        body.setColorAt(.65, fill_color)
+        body.setColorAt(1, fill_color.darker(108))
         p.fillPath(shape, body)
         if self._active and not complete:
             glint_x = fill.left() + (self._phase/math.tau)*fill.width()
@@ -132,11 +132,4 @@ class GlassProgress(QProgressBar):
             glow.setColorAt(0, QColor(255, 255, 255, 155))
             glow.setColorAt(1, QColor(255, 255, 255, 0))
             p.fillPath(shape, glow)
-            wave = QPainterPath()
-            for i in range(81):
-                x = fill.left() + fill.width()*i/80
-                y = fill.center().y() + math.sin(i*.14-self._phase)*1.15
-                wave.moveTo(x,y) if i == 0 else wave.lineTo(x,y)
-            p.setPen(QPen(QColor(255,255,255,155), 1.1))
-            p.drawPath(wave)
 

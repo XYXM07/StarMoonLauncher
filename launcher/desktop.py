@@ -1,4 +1,4 @@
-"""Native white Qt desktop interface. All operations call Python services directly."""
+"""Native Qt desktop interface. All operations call Python services directly."""
 import json
 import os
 import shutil
@@ -13,7 +13,7 @@ from PySide6.QtCore import (QEasingCurve, QObject, QPoint, QRunnable, Qt, QThrea
                             QTimer, QUrl, Signal, QPropertyAnimation)
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QFont, QIcon, QImage, QImageReader, QPainter, QPalette, QPixmap, QPolygonF
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QRadioButton, QCheckBox, QComboBox, QDialog, QFileDialog,
-                               QFrame, QGridLayout, QGraphicsOpacityEffect,
+                               QFrame, QGridLayout,
                                QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                                QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QSystemTrayIcon,
                                QSizePolicy, QSpinBox, QVBoxLayout, QWidget)
@@ -26,7 +26,7 @@ from .glass import (GlassSurface, MoonScene, TitleBar, clear_window, enable_back
 from .motion import entrance
 from .progress_ui import GlassProgress
 from .slider_ui import GlassSlider
-from .themes import SCHEMES, PalettePreview, apply as apply_theme, palette as theme_palette, color as theme_color
+from .themes import SCHEMES, PalettePreview, apply as apply_theme, palette as theme_palette, color as theme_color, rgba
 from .combobox import GlassComboBox
 from .skin_ui import AccountAvatar, SkinPreview
 from .memory import automatic_memory, effective_memory, physical_memory
@@ -38,7 +38,7 @@ from .folder_scan import MinecraftFolderScanner
 from .local_list import VirtualCardList
 from .providers import sources as content_sources, https_url
 from . import __version__
-from .widgets import Button, ElidedLabel, GlassFrame, NavigationSwitch, PageHost, SmoothScroll, STYLE, SummaryLabel, VersionRow, WheelRouter, card, glass_style, label, remove_focus_rings
+from .widgets import Button, ElidedLabel, GlassFrame, GlassSwitch, NavigationSwitch, PageHost, SmoothScroll, STYLE, SummaryLabel, VersionRow, WheelRouter, card, glass_style, label, remove_focus_rings
 
 PAGES = [("home", "", "启动"), ("library", "", "版本选择"),
          ("install", "", "自动安装"), ("discover", "", "模组"),
@@ -177,12 +177,12 @@ class NativeDialog(QDialog):
         self.setWindowModality(Qt.WindowModal)
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
-        surface = GlassSurface()
+        surface = GlassSurface(dialog=True)
         self.glass_surface = surface
         surface.set_glass_opacity(window.data["config"].get("glass_opacity", 72))
         root.addWidget(surface)
         outer = QVBoxLayout(surface)
-        outer.setContentsMargins(6, 6, 6, 6)
+        outer.setContentsMargins(10, 10, 10, 10)
         outer.setSpacing(0)
         titlebar = TitleBar(self, title)
         self.titlebar = titlebar
@@ -190,11 +190,11 @@ class NativeDialog(QDialog):
         titlebar.add_controls()
         outer.addWidget(titlebar)
         self.scroll = SmoothScroll()
-        self.scroll.layout.setContentsMargins(26, 24, 26, 24)
+        self.scroll.layout.setContentsMargins(22, 14, 22, 20)
         self.body = self.scroll.layout
         outer.addWidget(self.scroll, 1)
         self.footer = QHBoxLayout()
-        self.footer.setContentsMargins(26, 12, 26, 18)
+        self.footer.setContentsMargins(22, 10, 22, 12)
         self.footer.addStretch()
         self.footer.addWidget(Button(tr("关闭"), self.reject))
         outer.addLayout(self.footer)
@@ -667,7 +667,7 @@ class LauncherWindow(LiveSettings, QMainWindow):
         self.glass_surface = central
         self.setCentralWidget(central)
         self.central_layout = QVBoxLayout(central)
-        self.central_layout.setContentsMargins(10, 8, 10, 6)
+        self.central_layout.setContentsMargins(14, 10, 14, 10)
         self.central_layout.setSpacing(0)
         top = TitleBar(self, full=True)
         self.titlebar = top
@@ -677,29 +677,31 @@ class LauncherWindow(LiveSettings, QMainWindow):
         header.addWidget(brand_icon)
         self.brand_label = label(tr("星月启动器"), "brand")
         header.addWidget(self.brand_label)
-        header.addSpacing(15)
+        header.addSpacing(18)
         self.navigation_switch = NavigationSwitch((("launch",tr("启动")),("download",tr("下载")),("settings",tr("设置")),("more",tr("更多"))))
         self.navigation_switch.selected.connect(lambda key:self.navigate({"launch":"home","download":"install","settings":"settings","more":"downloads"}[key]))
         self.top_buttons = self.navigation_switch.buttons
-        header.addWidget(self.navigation_switch)
+        self.navigation_switch.setMaximumWidth(420)
+        header.addWidget(self.navigation_switch, 1)
         header.addStretch()
         self.download_button = Button("◷", lambda: self.navigate("downloads"))
         self.download_button.setMinimumWidth(42)
         self.download_button.setFixedWidth(48)
         self.download_button.setObjectName("task-entry")
+        self.download_button.quiet = True
         self.download_button.setToolTip(tr("正在运行"))
         header.addWidget(self.download_button)
         top.add_controls()
         self.central_layout.addWidget(top)
         content = QHBoxLayout()
-        content.setContentsMargins(0, 8, 0, 0)
-        content.setSpacing(0)
+        content.setContentsMargins(0, 10, 0, 0)
+        content.setSpacing(6)
         self.sidebar = GlassFrame()
         self.sidebar.setObjectName("sidebar")
-        self.sidebar.setFixedWidth(285)
+        self.sidebar.setFixedWidth(226)
         self.side_layout = QVBoxLayout(self.sidebar)
-        self.side_layout.setContentsMargins(20, 23, 20, 23)
-        self.side_layout.setSpacing(12)
+        self.side_layout.setContentsMargins(16, 18, 16, 18)
+        self.side_layout.setSpacing(8)
         content.addWidget(self.sidebar)
         self.host = PageHost()
         content.addWidget(self.host, 1)
@@ -720,9 +722,15 @@ class LauncherWindow(LiveSettings, QMainWindow):
     def section_for(self, page):
         return "launch" if page in ("home", "library", "instance") else "download" if page in ("install", "discover") else "settings" if page in ("settings", "accounts") else "more"
 
+    def sidebar_item(self, text, callback, selected=False):
+        button = Button(text, callback, selected)
+        button.quiet = button.left_aligned = True
+        self.side_layout.addWidget(button)
+        return button
+
     def build_sidebar(self):
         clear_layout(self.side_layout)
-        self.side_layout.setSpacing(8 if self.page_id == "instance" else 12)
+        self.side_layout.setSpacing(6 if self.page_id == "instance" else 8)
         self.nav_buttons = {}
         self.account_signature = None
         if self.page_id == "home":
@@ -730,17 +738,16 @@ class LauncherWindow(LiveSettings, QMainWindow):
             return
         if self.page_id == "instance":
             instance = self.service.store.instance(self.instance_id)
-            self.side_layout.addWidget(Button(tr("← 返回启动"), lambda: self.navigate("home")))
+            self.sidebar_item(tr("← 返回启动"), lambda: self.navigate("home"))
             self.side_layout.addWidget(ElidedLabel(instance["name"], "section"))
             for key, text in (("overview", tr("概览")), ("settings", tr("设置")), ("mods", tr("模组管理")), ("resourcepacks", tr("资源包")), ("shaders", tr("光影")), ("saves", tr("存档管理")), ("screenshots", tr("截图")), ("logs", tr("日志"))):
-                button = Button(text, lambda checked=False, value=key: self.set_instance_category(value), self.instance_category == key)
+                button = self.sidebar_item(text, lambda checked=False, value=key: self.set_instance_category(value), self.instance_category == key)
                 button.setFixedHeight(34)
                 button.setObjectName("instance-" + key)
-                self.side_layout.addWidget(button)
             self.side_layout.addStretch()
             return
         if self.page_id == "library":
-            self.side_layout.addWidget(Button(tr("← 返回启动"), lambda: self.navigate("home")))
+            self.sidebar_item(tr("← 返回启动"), lambda: self.navigate("home"))
             self.side_layout.addWidget(label(tr("游戏文件夹"), "fieldLabel"))
             self.library_folders = combo([(item["path"], item["name"] + (tr(" · 待创建") if item["default"] and not item["available"] else tr(" · 不可用") if not item["available"] else "")) for item in self.data["minecraft_folders"]], self.data["minecraft_path"])
             self.library_folders.setObjectName("minecraft-folders")
@@ -762,72 +769,94 @@ class LauncherWindow(LiveSettings, QMainWindow):
             self.side_layout.addWidget(Button(tr("下载版本"), lambda: self.navigate("install"), True))
             return
         if self.section_for(self.page_id) == "download":
-            self.side_layout.addWidget(Button(tr("自动安装"), lambda: self.navigate("install"), self.page_id == "install"))
+            self.sidebar_item(tr("自动安装"), lambda: self.navigate("install"), self.page_id == "install")
             for key, text in (("modpack", tr("整合包")), ("mod", tr("模组")), ("resourcepack", tr("资源包")), ("shader", tr("光影")), ("datapack", tr("数据包")), ("map", tr("地图"))):
-                self.side_layout.addWidget(Button(text, lambda checked=False, kind=key: self.explore(kind), self.page_id == "discover" and self.search_state["kind"] == key))
+                self.sidebar_item(text, lambda checked=False, kind=key: self.explore(kind), self.page_id == "discover" and self.search_state["kind"] == key)
             self.side_layout.addStretch()
             self.side_layout.addWidget(Button(tr("导入整合包"), self.import_pack))
             return
         if self.page_id == "settings":
             for key, text in (("game", tr("游戏")), ("download", tr("下载")), ("account", tr("账号管理")), ("appearance", tr("外观")), ("ai", tr("智能排查")), ("advanced", tr("高级"))):
-                button = Button(text, lambda checked=False, value=key: self.set_settings_category(value), self.settings_category == key)
+                button = self.sidebar_item(text, lambda checked=False, value=key: self.set_settings_category(value), self.settings_category == key)
                 button.setObjectName("settings-" + key)
-                self.side_layout.addWidget(button)
             self.side_layout.addStretch()
             return
         for key, text in (("servers", tr("服务器管理")), ("downloads", tr("正在运行")), ("about", tr("关于"))):
-            button = Button(text, lambda checked=False, page=key: self.navigate(page), self.page_id == key)
+            button = self.sidebar_item(text, lambda checked=False, page=key: self.navigate(page), self.page_id == key)
             button.setObjectName("side-" + key)
             self.nav_buttons[key] = button
-            self.side_layout.addWidget(button)
         self.side_layout.addStretch()
 
     def build_launch_panel(self):
-        types = QHBoxLayout()
-        self.microsoft_mode = Button(tr("正版"), lambda: self.set_login_mode("microsoft"), self.login_mode == "microsoft")
+        types = NavigationSwitch((("microsoft", tr("正版")), ("offline", tr("离线"))))
+        self.login_mode_switch = types
+        self.microsoft_mode = types.buttons["microsoft"]
         self.microsoft_mode.setObjectName("mode-microsoft")
-        self.offline_mode = Button(tr("离线"), lambda: self.set_login_mode("offline"), self.login_mode == "offline")
+        self.offline_mode = types.buttons["offline"]
         self.offline_mode.setObjectName("mode-offline")
-        types.addWidget(self.microsoft_mode)
-        types.addWidget(self.offline_mode)
-        self.side_layout.addLayout(types)
-        self.side_layout.addStretch(1)
+        types.select("microsoft" if self.login_mode == "microsoft" else "offline", False)
+        types.selected.connect(self.set_login_mode)
+        self.side_layout.addWidget(types)
+        self.login_panel = QWidget(self.sidebar)
+        self.login_panel_motion = None
+        fields = QVBoxLayout(self.login_panel)
+        fields.setContentsMargins(0, 0, 0, 0)
+        fields.setSpacing(self.side_layout.spacing())
+        self.side_layout.addWidget(self.login_panel)
         avatar = AccountAvatar(self.windowIcon())
         self.avatar_label = avatar
         avatar.setPixmap(self.windowIcon().pixmap(56, 56))
         avatar.setAlignment(Qt.AlignCenter)
-        self.side_layout.addWidget(avatar)
+        fields.addWidget(avatar)
         self.login_accounts = combo([], name="launch-accounts")
-        self.side_layout.addWidget(self.login_accounts)
+        fields.addWidget(self.login_accounts)
         self.offline_name = text_input(placeholder=tr("玩家名"), name="launch-player-name")
         self.offline_name.setMaxLength(16)
         self.offline_name.editingFinished.connect(self.remember_offline_name)
         self.offline_name.returnPressed.connect(self.launch_current)
-        self.side_layout.addWidget(self.offline_name)
+        fields.addWidget(self.offline_name)
         self.wam_login_button = Button(tr("登录"), self.microsoft_login, True)
         self.wam_login_button.setObjectName("wam-login")
-        self.side_layout.addWidget(self.wam_login_button)
+        fields.addWidget(self.wam_login_button)
         self.skin_button = Button(tr("离线皮肤"),self.edit_current_skin)
         self.skin_button.setObjectName("offline-skin")
-        self.side_layout.addLayout(row(Button(tr("账号管理"), lambda: self.set_settings_category("account")),self.skin_button))
-        self.side_layout.addStretch(2)
-        self.selected_label = label("", "muted", True)
-        self.selected_label.setAlignment(Qt.AlignCenter)
-        self.side_layout.addWidget(self.selected_label)
-        self.launch_button = Button(tr("启动游戏"), self.launch_current, True)
-        self.launch_button.setMinimumHeight(62)
-        self.launch_button.setObjectName("launch-game")
-        self.side_layout.addWidget(self.launch_button)
-        self.side_layout.addLayout(row(Button(tr("版本选择"), lambda: self.navigate("library")), Button(tr("版本设置"), self.selected_settings)))
+        self.sidebar_item(tr("账号管理"), lambda: self.set_settings_category("account"))
+        self.skin_button.quiet = self.skin_button.left_aligned = True
+        self.side_layout.addWidget(self.skin_button)
+        self.side_layout.addStretch(1)
+        self.sidebar_item(tr("版本选择"), lambda: self.navigate("library"), True)
+        self.sidebar_item(tr("版本设置"), self.selected_settings)
         self.login_accounts.currentIndexChanged.connect(self.launch_account_selected)
-        self.update_launch_panel()
 
     def set_login_mode(self, mode):
-        if self.page_id == "home" and hasattr(self, "offline_name") and isValid(self.offline_name):
-            self.remember_offline_name()
+        if self.page_id != "home" or mode == self.login_mode:
+            return
+        self.remember_offline_name()
+        self.data["config"].update(self.service.config_update({"login_mode": mode}))
         self.login_mode = mode
-        self.service.config_update({"login_mode": mode})
-        self.navigate("home")
+        self.login_mode_switch.select(mode, self.animations)
+        self.update_launch_panel()
+        self.login_panel.layout().activate()
+        if self.login_panel_motion is not None:
+            self.login_panel_motion.stop()
+            self.login_panel_motion.deleteLater()
+            self.login_panel_motion = None
+        if not self.animations:
+            self.login_panel.setGraphicsEffect(None)
+            return
+        if self.sidebar_animation is not None:
+            self.sidebar_animation.stop()
+            self.sidebar_animation.deleteLater()
+            self.sidebar_animation = None
+        self.sidebar.setGraphicsEffect(None)
+        self.login_panel_motion = entrance(self.login_panel, duration=185, start_opacity=.40)
+        self.login_panel_motion.finished.connect(self._finish_login_panel_motion)
+        self.login_panel_motion.start()
+
+    def _finish_login_panel_motion(self):
+        self.login_panel.setGraphicsEffect(None)
+        self.login_panel_motion.deleteLater()
+        self.login_panel_motion = None
 
     def remember_offline_name(self):
         if self.login_mode == "offline" and hasattr(self, "offline_name") and isValid(self.offline_name):
@@ -861,6 +890,8 @@ class LauncherWindow(LiveSettings, QMainWindow):
         self.wam_login_button.setText(tr("切换账户") if accounts else tr("登录"))
         selected = self.selected_instance()
         self.selected_label.setText(selected["name"] if selected else tr("未选择版本"))
+        self.selected_version_detail.setText(
+            selected["game_version"] + " · " + tr(LOADERS[selected["loader"]]) if selected else "Minecraft: Java Edition")
         self.launch_button.setText(tr("再次启动") if selected and self.is_running(selected["id"]) else tr("启动游戏"))
 
     def bind_account_avatar(self, widget, account):
@@ -1008,20 +1039,16 @@ class LauncherWindow(LiveSettings, QMainWindow):
         self.toast_label = label(tr(text), wrap=True)
         self.toast_label.setParent(self)
         tones = theme_palette()
-        self.toast_label.setStyleSheet("QLabel {background:%s;color:%s;border:1px solid %s;border-radius:10px;padding:15px;}" %
-                                      (tones["surface"].name(),tones["danger" if error else "text"].name(),tones["bg2"].name()))
+        self.toast_label.setStyleSheet(
+            "QLabel {background:%s;color:%s;border:1px solid %s;border-radius:19px;padding:14px 18px;}" %
+            (rgba(tones["surface"], 247), tones["danger" if error else "text"].name(), rgba(tones["text"], 27)))
         self.toast_label.setFixedWidth(min(460, self.width()-50))
         self.toast_label.adjustSize()
         self.toast_label.move(self.width()-self.toast_label.width()-27, self.height()-self.toast_label.height()-25)
         self.toast_label.show()
         self.toast_label.raise_()
         if self.animations:
-            effect = QGraphicsOpacityEffect(self.toast_label)
-            self.toast_label.setGraphicsEffect(effect)
-            self.toast_animation = QPropertyAnimation(effect, b"opacity", self)
-            self.toast_animation.setDuration(190)
-            self.toast_animation.setStartValue(0.0)
-            self.toast_animation.setEndValue(1.0)
+            self.toast_animation = entrance(self.toast_label, offset=QPoint(0, 8), duration=240)
             self.toast_animation.start()
         current = self.toast_label
         QTimer.singleShot(8000 if error else 4000, lambda: current.hide() if isValid(current) and current.isVisible() else None)
@@ -1057,7 +1084,8 @@ class LauncherWindow(LiveSettings, QMainWindow):
             self.sidebar_animation.deleteLater()
             self.sidebar_animation = None
         if self.animations and animated:
-            self.sidebar_animation = entrance(self.sidebar, duration=290, delay=35)
+            self.sidebar_animation = entrance(self.sidebar, duration=210, start_opacity=.54)
+            self.sidebar_animation.finished.connect(lambda: self.sidebar.setGraphicsEffect(None))
             self.sidebar_animation.start()
         else:
             self.sidebar.setGraphicsEffect(None)
@@ -1073,8 +1101,7 @@ class LauncherWindow(LiveSettings, QMainWindow):
 
     def intro(self, layout, title, subtitle="", actions=()):
         header = QHBoxLayout()
-        header.addWidget(label(tr(title), "section"))
-        header.addStretch()
+        header.addWidget(ElidedLabel(tr(title), "pageTitle"), 1)
         for button in actions:
             header.addWidget(button)
         layout.addLayout(header)
@@ -1150,18 +1177,37 @@ class LauncherWindow(LiveSettings, QMainWindow):
             self.toast(tr("读取本地数据失败：") + str(exc), True)
 
     def page_home(self, layout):
-        check = Button(tr("一键排查"),self.check_current)
-        check.setObjectName("preflight-check")
-        layout.addLayout(row(None,check))
-        layout.addStretch(1)
+        layout.setAlignment(Qt.Alignment())
         illustration = MoonScene(self.page.body)
-        illustration.setMinimumHeight(270)
-        illustration.setMaximumHeight(390)
-        if not self.animations:
-            illustration.float_animation.stop()
+        illustration.setMinimumHeight(230)
+        illustration.setMaximumHeight(344)
+        layout.addStretch(1)
         layout.addWidget(illustration)
         illustration.setVisible(self.glass_surface.image.isNull())
         layout.addStretch(1)
+        panel, body = card()
+        panel.setObjectName("launch-dock")
+        body.setContentsMargins(22, 20, 22, 20)
+        body.setSpacing(12)
+        self.selected_label = ElidedLabel("", "section")
+        self.selected_version_detail = ElidedLabel("", "muted")
+        version = QVBoxLayout()
+        version.setSpacing(4)
+        version.addWidget(self.selected_label)
+        version.addWidget(self.selected_version_detail)
+        check = Button(tr("一键排查"), self.check_current)
+        check.setObjectName("preflight-check")
+        self.launch_button = Button(tr("启动游戏"), self.launch_current, True)
+        self.launch_button.setMinimumSize(134, 48)
+        self.launch_button.setObjectName("launch-game")
+        actions = QHBoxLayout()
+        actions.setSpacing(10)
+        actions.addLayout(version, 1)
+        actions.addWidget(check)
+        actions.addWidget(self.launch_button)
+        body.addLayout(actions)
+        layout.addWidget(panel)
+        self.update_launch_panel()
 
     def instance_grid(self, layout, instances):
         for instance in instances:
@@ -1641,7 +1687,7 @@ class LauncherWindow(LiveSettings, QMainWindow):
             section.hide()
         else:
             layout.addWidget(section)
-        self.memory_auto_check = QCheckBox(tr("自动分配"))
+        self.memory_auto_check = GlassSwitch(tr("自动分配"))
         self.memory_auto_check.setObjectName("memory-auto")
         self.memory_auto_check.setChecked(config.get("memory_auto", True))
         box.addWidget(self.memory_auto_check)
@@ -1665,7 +1711,7 @@ class LauncherWindow(LiveSettings, QMainWindow):
         java_layout.addLayout(row(self.settings_fields["java_path"], Button(tr("浏览"), self.choose_java), Button(tr("检测"), self.detect_java)))
         self.java_detected_layout = java_layout
         box.addWidget(field(tr("Java 可执行文件"), java_container))
-        self.java_auto = QCheckBox(tr("自动匹配与下载 Java（Eclipse Temurin）"))
+        self.java_auto = GlassSwitch(tr("自动匹配与下载 Java（Eclipse Temurin）"))
         self.java_auto.setChecked(config["java_auto"])
         box.addWidget(self.java_auto)
         box.addWidget(Button(tr('Java 管理中心'), lambda: self.open_management('java')))
@@ -1691,7 +1737,7 @@ class LauncherWindow(LiveSettings, QMainWindow):
         concurrency.setValue(config["concurrency"])
         self.settings_fields["concurrency"] = concurrency
         box.addWidget(field(tr("总下载连接数"), concurrency))
-        self.download_parallel = QCheckBox(tr("多线程分段下载"))
+        self.download_parallel = GlassSwitch(tr("多线程分段下载"))
         self.download_parallel.setChecked(config.get("download_parallel",True))
         box.addWidget(self.download_parallel)
         segments = QSpinBox()
@@ -1752,7 +1798,7 @@ class LauncherWindow(LiveSettings, QMainWindow):
         self.settings_fields["launcher_width"].valueChanged.connect(size_edited)
         self.settings_fields["launcher_height"].valueChanged.connect(size_edited)
         box.addWidget(label(tr("实时应用；超出屏幕时自动适配。"), "muted"))
-        self.animations_check = QCheckBox(tr("界面动效"))
+        self.animations_check = GlassSwitch(tr("界面动效"))
         self.animations_check.setChecked(config.get("animations", True))
         box.addWidget(self.animations_check)
         box.addWidget(label(tr("壁纸"), "section"))
@@ -1794,22 +1840,22 @@ class LauncherWindow(LiveSettings, QMainWindow):
         self.ai_clear_key = QCheckBox(tr("清除已保存的 API Key"))
         self.ai_clear_key.setChecked(config.get("ai_clear_key",False))
         box.addWidget(self.ai_clear_key)
-        self.ai_crash_check = QCheckBox(tr("崩溃后自动分析"))
+        self.ai_crash_check = GlassSwitch(tr("崩溃后自动分析"))
         self.ai_crash_check.setObjectName("ai-crash-analysis")
         self.ai_crash_check.setChecked(config.get("ai_crash_analysis",True))
         box.addWidget(self.ai_crash_check)
-        self.ai_preflight_check = QCheckBox(tr("启动前自动排查"))
+        self.ai_preflight_check = GlassSwitch(tr("启动前自动排查"))
         self.ai_preflight_check.setObjectName("ai-auto-preflight")
         self.ai_preflight_check.setChecked(config.get("ai_auto_preflight",False))
         box.addWidget(self.ai_preflight_check)
-        dependency_check = QCheckBox(tr("模组依赖默认使用大模型检查"))
+        dependency_check = GlassSwitch(tr("模组依赖默认使用大模型检查"))
         dependency_check.setObjectName("ai-dependency-check")
         dependency_check.setChecked(config.get("ai_dependency_check", True))
         self.settings_fields["ai_dependency_check"] = dependency_check
         box.addWidget(dependency_check)
         for key, title in (("ai_github_search", tr("AI 搜索 GitHub 模组")),
                            ("ai_pack_download_fallback", tr("整合包下载失败时使用 AI 补下载"))):
-            widget = QCheckBox(title)
+            widget = GlassSwitch(title)
             widget.setObjectName(key.replace("_", "-"))
             widget.setChecked(config.get(key, False))
             self.settings_fields[key] = widget
@@ -1824,7 +1870,7 @@ class LauncherWindow(LiveSettings, QMainWindow):
         else:
             layout.addWidget(section)
         box.addWidget(label(tr("启动器更新"), "section"))
-        automatic = QCheckBox(tr("启动时自动检查更新"))
+        automatic = GlassSwitch(tr("启动时自动检查更新"))
         automatic.setObjectName("auto-check-launcher-updates")
         automatic.setChecked(config.get("auto_check_updates", True))
         self.settings_fields["auto_check_updates"] = automatic

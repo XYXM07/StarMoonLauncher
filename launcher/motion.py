@@ -6,15 +6,15 @@ from PySide6.QtWidgets import QGraphicsOpacityEffect
 PAGE_DURATION = 380
 
 
-def entrance(widget, *, parent=None, offset=QPoint(), duration=PAGE_DURATION, delay=0):
+def entrance(widget, *, parent=None, offset=QPoint(), duration=PAGE_DURATION, delay=0, start_opacity=0.0):
     """Create before showing; position and opacity always settle exactly."""
     effect = QGraphicsOpacityEffect(widget)
-    effect.setOpacity(0.0)
+    effect.setOpacity(start_opacity)
     widget.setGraphicsEffect(effect)
     group = QParallelAnimationGroup(parent or widget)
     fade = QPropertyAnimation(effect, b"opacity", group)
     fade.setDuration(duration)
-    fade.setStartValue(0.0)
+    fade.setStartValue(start_opacity)
     fade.setEndValue(1.0)
     fade.setEasingCurve(QEasingCurve.OutCubic)
     group.addAnimation(fade)

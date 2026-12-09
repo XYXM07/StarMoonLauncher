@@ -1,12 +1,12 @@
 # StarMoonLauncher
 
-Version 0.7.9 adds saved-server and local-hosting management, batched AI dependency checks, bundled CurseForge access, and stable search-result widths. See the [server guide (Chinese)](docs/SERVERS.md) and [management guide (Chinese)](docs/MANAGEMENT.md).
+Version 0.8.0 redesigns the native Liquid Glass interface with a floating launch panel, sliding selection lenses, expanding dropdowns, and page transitions. The home screen now animates the switch between Microsoft and offline accounts. [Release notes (Chinese)](docs/releases/0.8.0.md)
 
 [简体中文](README.md)
 
 A native Windows launcher for Minecraft: Java Edition, created by **星月晓梦**. Built with Python and PySide6, with a frameless liquid glass interface and a single-file EXE build.
 
-Current version: **0.7.9**. [Download for Windows x64](https://github.com/XYXM07/StarMoonLauncher/releases/download/v0.7.9/StarMoonLauncher-0.7.9-windows-x64.exe) · [Releases](https://github.com/XYXM07/StarMoonLauncher/releases).
+Current version **0.8.0**. [Download for Windows x64](https://github.com/XYXM07/StarMoonLauncher/releases/download/v0.8.0/StarMoonLauncher-0.8.0-windows-x64.exe) · [Releases](https://github.com/XYXM07/StarMoonLauncher/releases).
 
 The launcher supports **Simplified Chinese and English**. Open **Settings → Appearance → Language** to switch immediately. The choice is saved for the next launch.
 
@@ -49,7 +49,7 @@ py -3.11 -m venv .venv
 Build and test:
 
 ```powershell
-.\.venv\Scripts\python.exe build.py --output-name StarMoonLauncher-0.7.9-windows-x64
+.\.venv\Scripts\python.exe build.py --output-name StarMoonLauncher-0.8.0-windows-x64
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 

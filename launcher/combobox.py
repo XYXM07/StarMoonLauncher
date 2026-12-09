@@ -1,41 +1,53 @@
 """Rounded, searchable native dropdowns with keyboard and popup scrolling."""
-from PySide6.QtCore import (QEvent, QPoint, QPointF, QRectF, QSize, QSortFilterProxyModel, Qt, QPropertyAnimation)
-from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF, QRegion
+from PySide6.QtCore import (QEasingCurve, QEvent, QPoint, QPointF, QRectF, QSize,
+                            QSortFilterProxyModel, Qt, QVariantAnimation)
+from PySide6.QtGui import QPainter, QPainterPath, QPen, QPolygonF, QRegion
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFrame, QLineEdit,
                                QListView, QStyledItemDelegate, QStyle, QVBoxLayout, QLayout, QSizePolicy)
 from .material import paint_glass
 from .i18n import tr
-from .themes import color, palette
+from .themes import color
 
 
 class MenuDelegate(QStyledItemDelegate):
+    ROW_HEIGHT = 38
+
+    def __init__(self, combo):
+        super().__init__(combo.menu)
+        self.combo = combo
+
     def sizeHint(self, option, index):
-        return QSize(180,38)
+        return QSize(180, self.ROW_HEIGHT)
 
     def paint(self, painter, option, index):
         painter.save()
         painter.setRenderHint(QPainter.Antialiasing)
-        selected = bool(option.state & QStyle.State_Selected)
-        hover = bool(option.state & QStyle.State_MouseOver)
+        selected = self.combo.proxy.mapToSource(index).row() == self.combo.currentIndex()
+        highlighted = bool(option.state & (QStyle.State_Selected | QStyle.State_MouseOver))
         enabled = bool(index.flags() & Qt.ItemIsEnabled)
         rect = QRectF(option.rect).adjusted(3,2,-3,-2)
-        if selected or hover:
+        if selected or highlighted:
             painter.setPen(Qt.NoPen)
-            painter.setBrush(color("accent",45 if selected else 24))
-            painter.drawRoundedRect(rect,10,10)
-        painter.setFont(option.font)
+            painter.setBrush(color("accent", 37) if selected else color("text", 18))
+            painter.drawRoundedRect(rect,12,12)
+        font = option.font
+        if selected:
+            font.setWeight(font.Weight.DemiBold)
+        painter.setFont(font)
         painter.setPen(color("text") if enabled else color("muted"))
         text = str(index.data(Qt.DisplayRole) or "")
         text = option.fontMetrics.elidedText(text,Qt.ElideRight,int(rect.width()-46))
         painter.drawText(rect.adjusted(12,0,-30,0),Qt.AlignVCenter|Qt.AlignLeft,text)
         if selected:
-            painter.setPen(QPen(color("accent"),1.8))
+            painter.setPen(QPen(color("primary"), 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
             x,y = rect.right()-20,rect.center().y()
             painter.drawPolyline(QPolygonF([QPointF(x-4,y),QPointF(x-1,y+3),QPointF(x+5,y-4)]))
         painter.restore()
 
 
 class ComboPopup(QFrame):
+    RADIUS = 24
+
     def __init__(self, owner):
         super().__init__(owner,Qt.Popup|Qt.FramelessWindowHint|Qt.NoDropShadowWindowHint)
         self.owner = owner
@@ -45,6 +57,33 @@ class ComboPopup(QFrame):
         self.setAttribute(Qt.WA_NoMouseReplay)
         self.setProperty("comboPopup",True)
         self.setObjectName("combo-popup")
+        self.progress = 1.0
+        self.opens_above = False
+        self.anchor_center = 0.0
+
+    def visible_glass(self):
+        bounds = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        height = min(bounds.height(), self.owner.height() + (bounds.height()-self.owner.height()) * self.progress)
+        width = min(bounds.width(), self.owner.width() + (bounds.width()-self.owner.width()) * self.progress)
+        # Interpolate from the anchor toward the final popup center when the
+        # screen edge forced the two controls out of alignment.
+        center = self.anchor_center*(1-self.progress) + bounds.center().x()*self.progress
+        x = min(max(bounds.left(), center-width/2), bounds.right()-width)
+        y = bounds.bottom()-height if self.opens_above else bounds.top()
+        return QRectF(x, y, width, height)
+
+    def reveal(self, progress):
+        self.progress = progress
+        self.update_clip()
+        self.update()
+        self.owner.update()
+
+    def update_clip(self):
+        bounds = self.visible_glass()
+        radius = min(self.RADIUS, bounds.height()/2)
+        path = QPainterPath()
+        path.addRoundedRect(bounds, radius, radius)
+        self.setMask(QRegion(path.toFillPolygon().toPolygon()))
 
     def paintEvent(self,event):
         painter = QPainter(self)
@@ -52,17 +91,16 @@ class ComboPopup(QFrame):
         painter.fillRect(self.rect(),Qt.transparent)
         painter.setCompositionMode(QPainter.CompositionMode_SourceOver)
         painter.setRenderHint(QPainter.Antialiasing)
-        gradient = QLinearGradient(0,0,self.width(),self.height())
-        gradient.setColorAt(0,color("surface",252))
-        gradient.setColorAt(1,color("bg2",250))
-        painter.setBrush(gradient)
-        painter.setPen(QPen(QColor(255,255,255,235),1))
-        painter.drawRoundedRect(QRectF(self.rect()).adjusted(1,1,-1,-1),16,16)
+        painter.setPen(Qt.NoPen)
+        bounds = self.visible_glass()
+        radius = min(self.RADIUS, bounds.height()/2)
+        painter.setBrush(color("surface", 211))
+        painter.drawRoundedRect(bounds, radius, radius)
+        paint_glass(self, painter, bounds.adjusted(-1, -1, 1, 1), radius=radius,
+                    shadow=False, strength=.85, hover=(1-self.progress)*.8, sample=True)
 
     def resizeEvent(self,event):
-        path = QPainterPath()
-        path.addRoundedRect(QRectF(self.rect()),15,15)
-        self.setMask(QRegion(path.toFillPolygon().toPolygon()))
+        self.update_clip()
         super().resizeEvent(event)
 
     def hideEvent(self,event):
@@ -71,7 +109,7 @@ class ComboPopup(QFrame):
         super().hideEvent(event)
 
     def mousePressEvent(self,event):
-        if not self.rect().contains(event.position().toPoint()):
+        if not self.mask().contains(event.position().toPoint()):
             self.setAttribute(Qt.WA_NoMouseReplay)
             self.owner.hidePopup()
             event.accept()
@@ -98,12 +136,13 @@ class GlassComboBox(QComboBox):
         self.search.installEventFilter(self)
         self.menu = QListView(self.popup)
         self.menu.setModel(self.proxy)
-        self.menu.setItemDelegate(MenuDelegate(self.menu))
+        self.menu.setItemDelegate(MenuDelegate(self))
+        self.menu.setFrameShape(QFrame.NoFrame)
         self.menu.setMouseTracking(True)
         self.menu.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
         self.menu.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.menu.setTextElideMode(Qt.ElideRight)
-        self.menu.setStyleSheet("QListView {background:transparent;border:none;outline:none;} QListView::item {padding:0;}")
+        self.menu.setStyleSheet("QListView {background:transparent;border:none;outline:none;padding:0;} QListView::item {padding:0;}")
         self.menu.installEventFilter(self)
         self.menu.clicked.connect(self.choose)
         layout = QVBoxLayout(self.popup)
@@ -112,8 +151,12 @@ class GlassComboBox(QComboBox):
         layout.setSpacing(6)
         layout.addWidget(self.search)
         layout.addWidget(self.menu)
-        self.popup_animation = QPropertyAnimation(self.popup,b"windowOpacity",self)
-        self.popup_animation.setDuration(140)
+        self.popup_animation = QVariantAnimation(self)
+        self.popup_animation.setDuration(230)
+        self.popup_animation.setEasingCurve(QEasingCurve.OutQuint)
+        self.popup_animation.setStartValue(0.0)
+        self.popup_animation.setEndValue(1.0)
+        self.popup_animation.valueChanged.connect(self.popup.reveal)
 
     def view(self):
         return self.menu
@@ -126,16 +169,19 @@ class GlassComboBox(QComboBox):
 
     def paintEvent(self,event):
         painter = QPainter(self)
-        paint_glass(self,painter,shadow=False,sample=False,radius=13,active=self.hasFocus() or self.popup.isVisible(),strength=.72,neutral=True)
+        opened = self.popup.isVisible()
         painter.setOpacity(1 if self.isEnabled() else .45)
+        pulse = (1-self.popup.progress) if opened else 0
+        paint_glass(self, painter, shadow=False, sample=.42 if opened else .16, radius=23,
+                    hover=pulse, active=opened or self.hasFocus(), strength=.64, frost=False)
         painter.setFont(self.font())
         painter.setPen(color("text"))
         painter.drawText(self.rect().adjusted(12,0,-35,0),Qt.AlignVCenter|Qt.AlignLeft,
                          self.fontMetrics().elidedText(self.currentText(),Qt.ElideRight,max(1,self.width()-48)))
         x,y = self.width()-20,self.height()/2
-        direction = -1 if self.popup.isVisible() else 1
-        painter.setPen(QPen(color("muted"),1.6))
-        painter.drawPolyline(QPolygonF([QPointF(x-4,y-direction*2),QPointF(x,y+direction*2),QPointF(x+4,y-direction*2)]))
+        painter.setPen(QPen(color("muted"), 1.4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        painter.drawPolyline(QPolygonF([QPointF(x-3,y-2), QPointF(x,y-5), QPointF(x+3,y-2)]))
+        painter.drawPolyline(QPolygonF([QPointF(x-3,y+2), QPointF(x,y+5), QPointF(x+3,y+2)]))
 
     def showPopup(self):
         if not self.count() or not self.isEnabled(): return
@@ -152,13 +198,19 @@ class GlassComboBox(QComboBox):
         self.menu.setCurrentIndex(current)
         screen = self.screen().availableGeometry()
         width = min(max(self.width(),200,min(520,max(self.fontMetrics().horizontalAdvance(self.itemText(i))+56 for i in range(self.count())))),screen.width()-16)
-        height = min(8,self.count())*38+18+(45 if searchable else 0)
-        height = min(height,screen.height()-24)
-        origin = self.mapToGlobal(QPoint(0,self.height()+5))
-        if origin.y()+height > screen.bottom()-8:
-            origin.setY(self.mapToGlobal(QPoint()).y()-height-5)
+        margins = self.popup.layout().contentsMargins()
+        extra = self.search.sizeHint().height() + self.popup.layout().spacing() if searchable else 0
+        height = min(8, self.count()) * MenuDelegate.ROW_HEIGHT + margins.top() + margins.bottom() + extra
+        top_left = self.mapToGlobal(QPoint())
+        below = screen.bottom() - top_left.y() - self.height() - 16
+        above = top_left.y() - screen.top() - 16
+        opens_above = height > below and above > below
+        height = min(height, max(40, above if opens_above else below))
+        origin = QPoint(top_left.x(), top_left.y()-height-8 if opens_above else top_left.y()+self.height()+8)
         origin.setX(max(screen.left()+8,min(origin.x(),screen.right()-width-8)))
         origin.setY(max(screen.top()+8,origin.y()))
+        self.popup.opens_above = opens_above
+        self.popup.anchor_center = top_left.x() + self.width()/2 - origin.x()
         self.popup.setFixedSize(width,height)
         self.popup.move(origin)
         self.popup.layout().activate()
@@ -166,11 +218,9 @@ class GlassComboBox(QComboBox):
         self.menu.scrollTo(current,QAbstractItemView.PositionAtCenter)
         animated = QApplication.instance().property("animations") is not False
         self.popup_animation.stop()
-        self.popup.setWindowOpacity(0 if animated else 1)
+        self.popup.reveal(0.0 if animated else 1.0)
         self.popup.show()
         if animated:
-            self.popup_animation.setStartValue(0.0)
-            self.popup_animation.setEndValue(1.0)
             self.popup_animation.start()
         (self.search if searchable else self.menu).setFocus()
         self.update()

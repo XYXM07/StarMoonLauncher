@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 
 
 SCHEMES = {
-    "starmoon": {"name": "星月蓝白", "colors": ("#F6FBFF", "#E1F1FF", "#8AB8F0", "#4B91E8"), "dark": False},
+    "starmoon": {"name": "星月蓝白", "colors": ("#F3F7FE", "#DEE8FB", "#9CBCF2", "#377EE2"), "dark": False},
     "aurora": {"name": "极光绿", "colors": ("#04151F", "#0B3B3C", "#1F7A6D", "#7CFFB2"), "dark": True},
     "morandi": {"name": "莫兰迪灰粉", "colors": ("#EDE4E0", "#D6C6C9", "#B8A9C9", "#6B5B95"), "dark": False},
     "graphite": {"name": "石墨黑金", "colors": ("#0E0E10", "#1C1C22", "#2B2B33", "#E8C77B"), "dark": True},
@@ -38,12 +38,15 @@ def _tokens(key):
         bg, bg2, glow = QColor(c), blend(c,b,.23), QColor(a)
     elif key == "twilight":
         bg, bg2, accent, glow = blend(a,"#0B0F1A",.66), blend(b,"#0B0F1A",.74), QColor(c), QColor(d)
-    text = blend(bg,"#FFFFFF",.93) if dark else blend(QColor(d),"#182331",.64)
-    muted = blend(bg,"#FFFFFF",.68) if dark else blend(text,b,.40)
-    surface = blend(bg,b,.55) if dark else blend(bg,"#FFFFFF",.65)
+    text = blend(bg,"#FFFFFF",.95) if dark else blend(QColor(d),"#132033",.83)
+    muted = blend(bg,"#FFFFFF",.74) if dark else blend(text,b,.31)
+    surface = blend(bg,b,.49) if dark else blend(bg,"#FFFFFF",.76)
+    action = blend(accent,"#0B224B",.24) if not dark else accent
     return {"key":key, "dark":dark, "bg":bg, "bg2":bg2, "accent":accent, "glow":glow,
             "surface":surface, "text":text, "muted":muted,
-            "primary":accent if dark else blend(accent,text,.42),
+            "primary":accent if dark else blend(accent,text,.38),
+            "action":action, "on_action": QColor("#111B2A" if dark else "#FFFFFF"),
+            "shadow":QColor("#080B14" if dark else "#172D4C"),
             "danger":QColor("#FFABB7" if dark else "#A04D64"),
             "success":QColor("#7CFFB2" if dark else "#3A9A88")}
 
@@ -78,6 +81,16 @@ def stylesheet(base):
     base += "\nQWidget { color:%s; } QLabel#badge {color:%s;background:%s;} QLineEdit:focus,QSpinBox:focus,QPlainTextEdit:focus {background:%s;} QToolTip {background:%s;color:%s;}" % (
         text, p["primary"].name(),rgba(p["accent"],40),rgba(p["surface"],220),p["bg2"].name(),text)
     base += "\nQListView,QListWidget {outline:none;}"
+    base += """
+QLineEdit,QPlainTextEdit,QSpinBox {background:%s;border:1px solid %s;}
+QLineEdit:focus,QPlainTextEdit:focus,QSpinBox:focus {background:%s;border:1px solid %s;}
+QTreeWidget,QListWidget {background:%s;border:1px solid %s;border-radius:16px;}
+QScrollBar::handle:vertical {background:%s;}
+QScrollBar::handle:vertical:hover {background:%s;}
+""" % (rgba(p["surface"], 142), rgba(p["shadow"] if not p["dark"] else "#FFFFFF", 27),
+       rgba(p["surface"], 224), rgba(p["accent"], 175),
+       rgba(p["surface"], 123), rgba(p["shadow"] if not p["dark"] else "#FFFFFF", 27),
+       rgba(p["text"], 53), rgba(p["text"], 92))
     return base
 
 
