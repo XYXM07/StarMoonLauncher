@@ -24,7 +24,7 @@
 - PCL 式版本管理，直接添加已有 `.minecraft`，管理模组、存档与版本参数。
 - 扫描本机或指定目录下的 `.minecraft`，勾选后批量添加；扫描可随时停止。
 - 官方源 / BMCLAPI 镜像、分段下载、任务进度和速度显示。
-- Modrinth / CurseForge 内容检索、模组与整合包下载；正式版已内置 CurseForge API Key，也可在设置中使用自己的密钥覆盖。
+- Modrinth / CurseForge 内容检索、模组与整合包下载。使用 CurseForge 时，在「设置 → 下载」填写自己的 API Key。
 - 新增 Faithful 资源包来源：浏览 Java 版 32x / 64x 与 Classic / Jappa 系列，选择兼容版本并直接安装，无需 API Key。
 - 版本高级启动设置支持 Vulkan（Zink）/ DirectX 12（Mesa D3D12）/ 软件渲染，并可分别控制默认 JVM 参数、启动文件校验、Java 版本检查和本地库自动适配。
 - ATLauncher / FTB 整合包浏览与安装、MC 百科中文检索及原站入口、GitHub Releases 模组安装。[内容来源说明](docs/CONTENT_SOURCES.md)

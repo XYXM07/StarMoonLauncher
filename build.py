@@ -7,7 +7,9 @@ from pathlib import Path
 root = Path(__file__).resolve().parent
 parser = argparse.ArgumentParser()
 parser.add_argument("--output-name",default="星月启动器")
-output_name = parser.parse_args().output_name
+parser.add_argument("--embed-curseforge-key", action="store_true", help="Embed the publisher key in a private build")
+args = parser.parse_args()
+output_name = args.output_name
 if not output_name or output_name in (".","..") or any(c in output_name for c in '/\\:*?"<>|\r\n\x00'):
     parser.error("output-name must be a file name")
 if (root / ".build-env").is_dir():
@@ -32,7 +34,7 @@ version_info = VSVersionInfo(
         StringStruct("ProductVersion", __version__)])]), VarFileInfo([VarStruct("Translation", [1033, 1200])])])
 version_file.write_text(str(version_info), encoding="utf-8")
 from launcher.publisher import build_settings
-publisher.write_text(json.dumps(build_settings(root)), encoding="utf-8")
+publisher.write_text(json.dumps(build_settings(root, include_curseforge=args.embed_curseforge_key)), encoding="utf-8")
 PyInstaller.__main__.run([
     "--noconfirm", "--clean", "--onefile", "--windowed", "--name", output_name,
     "--icon", str(root / "assets" / "starmoon.ico"),

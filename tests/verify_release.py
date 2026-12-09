@@ -55,9 +55,7 @@ assert archive.extract(names["assets/starmoon.png"]) == (root / "assets/starmoon
 publisher = json.loads(archive.extract(names["publisher.json"]))
 expected_publisher = os.environ.get("BLOCKCRAFT_MS_CLIENT_ID") or json.loads((root/"publisher.json").read_text(encoding="utf-8"))["microsoft_client_id"]
 assert publisher["microsoft_client_id"] == expected_publisher.strip()
-from launcher.publisher import build_settings
-expected_key = build_settings(root).get('curseforge_api_key', '')
-assert expected_key and publisher.get('curseforge_api_key') == expected_key, 'Release requires the configured publisher key'
+assert 'curseforge_api_key' not in publisher, 'Public builds must not embed the CurseForge publisher key'
 assert hashlib.sha256(archive.extract(names["assets/authlib-injector-1.2.8.jar"])).hexdigest() == "9c7f4343e6c82034958ffb48c14a2cb0c85928be7283103ce17da00c6d5a7b10"
 
 icon = (root / "assets/starmoon.ico").read_bytes()
@@ -142,7 +140,7 @@ record = {"version": __version__, "size": executable.stat().st_size,
           "single_exe_smoke": True, "transparent_corners": True,
           "bundled_wallpapers":len(BACKGROUND_PRESETS), "preset_survives_reextraction":True,
           "english_survives_reextraction": True, "languages": ["zh_CN", "en_US"], "auto_update_modules": True,
-          "bundled_curseforge_key": True, "server_management_modules": True, "ai_dependency_batches": True,
+          "bundled_curseforge_key": False, "server_management_modules": True, "ai_dependency_batches": True,
           "windows_file_version": strings["FileVersion"]}
 (output/"release-verification.json").write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
 print("ISOLATED_EXE_ENGLISH_WALLPAPERS_PRESET_RESTART_WAM_AND_CORNERS_OK", flush=True)

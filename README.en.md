@@ -34,7 +34,7 @@ Mod management filters all, enabled or disabled mods together with text search. 
 
 Drop local `.mrpack` or `.zip` modpacks onto the main window to queue installations, including multiple files. A failed installation shows an error dialog and removes only its newly created instance and temporary files. Original archives, existing games and worlds are preserved. AI recovery reports success only after the selected file passes integrity checks and is committed.
 
-The publisher has confirmed that the application's Minecraft Services access review has been approved. Players still need Minecraft: Java Edition ownership and an Xbox profile. Sign-in errors identify the failed authorization stage and error code. Official builds include a CurseForge API key, with an optional custom-key override in Settings.
+The publisher has confirmed that the application's Minecraft Services access review has been approved. Players still need Minecraft: Java Edition ownership and an Xbox profile. Sign-in errors identify the failed authorization stage and error code. To use CurseForge, enter your own API key under **Settings → Downloads**.
 
 The launcher creates a `.minecraft` folder only when requested in **Versions**. Existing game folders are referenced in place. **Scan .minecraft folders** searches local disks or a selected directory; choose the folders to add. Version names, player names, file paths and original logs retain their original text when switching languages.
 

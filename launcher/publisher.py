@@ -14,15 +14,18 @@ def _read(path):
     return settings
 
 
-def build_settings(root, environ=None):
+def build_settings(root, environ=None, *, include_curseforge=True):
     root = Path(root)
     environ = os.environ if environ is None else environ
-    public, private = _read(root / 'publisher.json'), _read(root / 'publisher.local.json')
+    public = _read(root / 'publisher.json')
     client_id = str(environ.get('BLOCKCRAFT_MS_CLIENT_ID') or public.get('microsoft_client_id') or '').strip()
+    result = {'microsoft_client_id': str(uuid.UUID(client_id)) if client_id else ''}
+    if not include_curseforge:
+        return result
+    private = _read(root / 'publisher.local.json')
     key = str(environ.get('STARMOON_CURSEFORGE_API_KEY') or private.get('curseforge_api_key') or '').strip()
     if any(ord(char) < 32 or ord(char) > 126 for char in key) or len(key) > 4000:
         raise ValueError('Invalid CurseForge publisher key format')
-    result = {'microsoft_client_id': str(uuid.UUID(client_id)) if client_id else ''}
     if key: result['curseforge_api_key'] = key
     return result
 

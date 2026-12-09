@@ -30,13 +30,11 @@ py -3.11 -m venv .venv
 
 登录失败时分别显示 Xbox Live、XSTS、Minecraft 登录、授权检查及玩家档案请求的 HTTP 失败阶段和错误码，并在运行数据目录写入 `auth-last-error.json`。文件仅记录时间、固定接口、状态码、已筛选的错误码与建议，不保存请求内容、令牌或服务端原始响应。
 
-## CurseForge 发行版密钥
+## CurseForge API 密钥
 
-本地构建从 Git 忽略的 `publisher.local.json` 读取 `curseforge_api_key`，也支持构建环境变量 `STARMOON_CURSEFORGE_API_KEY`（优先级更高）。构建脚本将它合入 EXE 内部的发布者配置；公开的 `publisher.json` 继续只保存微软公开应用 ID，源码导出不包含私有配置。CI 构建可用同名 GitHub Actions Secret 注入环境变量。
+默认构建只打包微软公开应用 ID，可用于公开发布。仅供私下测试的构建可显式传入 `--embed-curseforge-key`，从 Git 忽略的 `publisher.local.json` 或环境变量 `STARMOON_CURSEFORGE_API_KEY`（优先）读取密钥。单文件 EXE 内嵌的密钥可以被提取，公开发布验收会拒绝含有密钥的构建。
 
-运行时优先使用玩家在「设置 → 下载」填写的自定义密钥，否则使用发行版内置密钥。搜索、内容下载和整合包导入/升级共用这一规则；内置密钥不写入玩家的 `config.json`，界面仅接收配置状态。未提供发行版密钥的源码构建仍支持自行填写。
-
-单文件 EXE 中的内置密钥可以被提取，不能作为对使用者保密的服务端凭据。公开源码和普通构建日志不得包含真实密钥。
+在「设置 → 下载」填写自定义密钥后，即可用于 CurseForge 搜索、内容下载和整合包导入或升级。私下测试构建和直接运行源码时优先使用自定义密钥，其次使用开发者配置的密钥。
 
 ## 目录职责
 

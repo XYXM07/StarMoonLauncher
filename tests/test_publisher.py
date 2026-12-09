@@ -37,6 +37,14 @@ class PublisherTests(unittest.TestCase):
             publisher._runtime_settings.cache_clear()
             self.assertEqual(publisher.curseforge_key(), 'embedded-fixture')
 
+    def test_public_build_ignores_private_file_and_environment_key(self):
+        app_id = 'd76a92c8-3ffa-467c-adef-85fe16cb2b55'
+        atomic_json(self.root / 'publisher.json', {'microsoft_client_id': app_id})
+        (self.root / 'publisher.local.json').write_text('not valid JSON', encoding='utf-8')
+        settings = publisher.build_settings(self.root, {'STARMOON_CURSEFORGE_API_KEY': 'private-fixture'},
+                                            include_curseforge=False)
+        self.assertEqual(settings, {'microsoft_client_id': app_id})
+
     def test_builtin_fallback_override_public_state_and_redaction(self):
         with patch('launcher.publisher.curseforge_key', return_value='embedded-fixture'):
             app = Application(self.root / 'data')

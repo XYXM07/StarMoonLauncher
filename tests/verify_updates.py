@@ -42,6 +42,7 @@ def main():
     data.mkdir()
     config = {"language": "en_US", "memory": 8192, "auto_check_updates": False,
               "offline_name": "KeepPlayer", "custom_marker": "preserve-this-value",
+              "curseforge_key": "synthetic-custom-key-for-update-test",
               "accounts": [{"id": "a" * 32, "name": "KeepPlayer", "type": "offline"}], "selected_account": "a" * 32}
     atomic_json(data / "config.json", config)
     credentials = data / "credentials.json"
